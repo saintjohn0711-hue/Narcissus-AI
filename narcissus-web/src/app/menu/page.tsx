@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 const HUBS = [
   {
     id: "studio-x",
-    href: "/menu/studio-x",
+    href: "/studio",
     name: "Studio X",
     line: "Photo, video, design, AI creations.",
   },

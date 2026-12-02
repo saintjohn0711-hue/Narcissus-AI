@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { TabBar } from "@/components/TabBar";
 
 const display = localFont({
   src: [
@@ -62,6 +63,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${display.variable} ${body.variable} antialiased`}>
         {children}
+        <TabBar />
       </body>
     </html>
   );
