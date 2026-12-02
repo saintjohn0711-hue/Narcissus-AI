@@ -43,13 +43,7 @@ const ART_LINKS = [
     id: "circle-me",
     href: "/circle/me",
     name: "My Circle",
-    line: "Your profile in Circle.",
-  },
-  {
-    id: "hub",
-    href: "/art-of-x",
-    name: "Art Of X hub",
-    line: "Desire craft overview.",
+    line: "Your profile and visibility.",
   },
 ] as const;
 

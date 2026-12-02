@@ -4708,3 +4708,30 @@ body {
   background: linear-gradient(180deg, rgba(0, 229, 255, 0.28), rgba(0, 163, 255, 0.1));
   color: #e8fbff;
 }
+
+/* Phone bottom tab bar */
+.tabbar { display: none; }
+@media (max-width: 767px) {
+  .tabbar {
+    display: block;
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 30;
+    background: color-mix(in srgb, var(--bg, #05070e) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid color-mix(in srgb, var(--glow) 18%, transparent);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar[data-typing="1"] { display: none; }
+  .tabbar ul { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0; list-style: none; }
+  .tabbar-link {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; min-height: 56px; padding: 6px 2px;
+    color: var(--muted); text-decoration: none;
+    font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar-link[aria-current="page"] { color: var(--glow); }
+  body.has-tabbar { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
