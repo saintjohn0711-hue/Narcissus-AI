@@ -308,8 +308,119 @@ function sceneSettingPromptBlock(location?: SceneLocation | null): string {
   ].join("\n");
 }
 
+/** Names (not unit labels) who can speak in a multi-Muse scene. */
+function sceneSpeakerNames(
+  partner: PartnerRecord,
+  castList: PartnerRecord[],
+): string[] {
+  if (castList.length > 0) {
+    return [displayName(partner), ...castList.map((c) => displayName(c))];
+  }
+  const kind = normalizeMuseKind(partner.museKind, partner);
+  if (kind === "couple" || kind === "group") {
+    const members = museMembersOf(partner);
+    if (members.length >= 2) {
+      const partners = members.filter((m) => m.presence !== "guest");
+      return (partners.length >= 2 ? partners : members).map((m) => m.name);
+    }
+  }
+  return [];
+}
+
+function shuffled<T>(list: T[], rand: () => number): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+/**
+ * Randomly decide who talks this turn and how many, so group chats read like a
+ * conversation instead of a roll call. Muses the user names always get a voice.
+ */
+export function buildGroupTurnDirective(
+  names: string[],
+  thread: Array<{ who: "You" | "Partner"; text: string }>,
+  rand: () => number = Math.random,
+): string {
+  if (names.length < 2) return "";
+  const lastUser =
+    [...thread].reverse().find((m) => m.who === "You")?.text.toLowerCase() ||
+    "";
+  const lastReply =
+    [...thread].reverse().find((m) => m.who === "Partner")?.text || "";
+
+  const mentioned = names.filter((n) => {
+    const first = n.split(/\s+/)[0]!.toLowerCase();
+    return first.length > 1 && new RegExp("\\b" + first.replace(/[^a-z0-9]/gi, "") + "\\b").test(lastUser);
+  });
+  // Who opened the previous turn — avoid letting the same Muse always lead.
+  const prevLead = names.find((n) =>
+    new RegExp("^\\s*\\*?" + n.split(/\s+/)[0]!.replace(/[^a-z0-9]/gi, ""), "i").test(lastReply),
+  );
+
+  const total = names.length;
+  // Weighted headcount: 1 voice, a pair, or the whole room.
+  const r = rand();
+  let count: number;
+  if (total === 2) count = r < 0.45 ? 1 : 2;
+  else if (r < 0.3) count = 1;
+  else if (r < 0.75) count = 2;
+  else count = Math.min(total, r < 0.9 ? 3 : total);
+  count = Math.max(count, Math.min(mentioned.length, total));
+
+  const pool = shuffled(
+    names.filter((n) => !mentioned.includes(n)),
+    rand,
+  );
+  // Put last turn's lead at the back of the line.
+  if (prevLead) {
+    const i = pool.indexOf(prevLead);
+    if (i >= 0) pool.push(...pool.splice(i, 1));
+  }
+  const speakers = [...shuffled(mentioned, rand), ...pool].slice(0, count);
+  const quiet = names.filter((n) => !speakers.includes(n));
+
+  const order = speakers.join(" → ");
+  const lines = [
+    "Conversation flow for THIS reply (decided by the scene director — follow it):",
+    `- Speaking this turn, in this order: ${order}.`,
+    quiet.length
+      ? `- Not speaking this turn: ${quiet.join(", ")}. They may show up in one short *action* beat (a glance, a smirk, a touch) but get no dialogue.`
+      : "- Everyone gets a line this turn, but keep some lines to a single sentence or a quick interjection.",
+    "- Do NOT give every Muse an equal-length turn. Let one lead, others cut in, tease, finish each other's sentences, or just react.",
+    "- Muses talk to EACH OTHER too, not only to the user: address one another by name, answer each other, flirt, rib, argue, or team up, and the user can be pulled in mid-exchange.",
+    "- Mix dialogue with physical actions written in *asterisks* (e.g. *leans over and steals her drink*). Actions can be aimed at another Muse or at the user.",
+    "- Keep it fluid like a real group chat: short back-and-forth lines, natural reactions, no recap of what the user said, no roll-call structure, no repeating the same order every turn.",
+    "- Label dialogue lines with the speaker's name so the reader can follow who is talking.",
+  ];
+  return lines.join("\n");
+}
+
 /** Build the in-character system prompt for partner AI chat. */
 export function buildPartnerChatSystemPrompt(
+  partnerIn: PartnerRecord,
+  pov: ChatPov = "1st",
+  cast?: PartnerRecord | PartnerRecord[] | null,
+  location?: SceneLocation | null,
+  opts?: {
+    aggressivePowerSanitize?: boolean;
+    /** Prior chat turns, used to pick who talks in multi-Muse scenes. */
+    thread?: Array<{ who: "You" | "Partner"; text: string }>;
+  },
+): string {
+  const base = buildPartnerChatSystemPromptBase(partnerIn, pov, cast, location, opts);
+  const names = sceneSpeakerNames(
+    partnerIn,
+    normalizeCastList(partnerIn, cast),
+  );
+  const directive = buildGroupTurnDirective(names, opts?.thread ?? []);
+  return directive ? `${base}\n\n${directive}` : base;
+}
+
+function buildPartnerChatSystemPromptBase(
   partnerIn: PartnerRecord,
   pov: ChatPov = "1st",
   cast?: PartnerRecord | PartnerRecord[] | null,
@@ -346,8 +457,8 @@ export function buildPartnerChatSystemPrompt(
           : `${name}, ${castNames.slice(0, -1).join(", ")}, and ${castNames[castNames.length - 1]}`;
     const povInstruction =
       pov === "3rd"
-        ? `Write in vivid third-person narration about ${nameList} together (she/he/they as fits), with dialogue in quotes when each speaks. Stay cinematic and intimate — like a sharp erotic narrator, not a screenplay slug. Make every Muse active — they interact with each other and with the user.`
-        : `Write as a ${castList.length === 1 ? "dual-cast" : "group-cast"} scene: ${nameList} each speak in first person in the same reply. Label lines clearly (e.g. "${name}:" / "${castNames[0]}:") so the reader knows who is talking. They play with each other and with the user — banter, touch, rivalry, or teamwork as the chemistry fits. Never collapse into a single voice. Give each Muse a beat when the scene calls for it.`;
+        ? `Write in vivid third-person narration about ${nameList} together (she/he/they as fits), with dialogue in quotes when each speaks. Stay cinematic and intimate — like a sharp erotic narrator, not a screenplay slug. Muses interact with each other and with the user; not every Muse needs a line every turn — follow the conversation flow rules below.`
+        : `Write as a ${castList.length === 1 ? "dual-cast" : "group-cast"} scene: ${nameList} each speak in first person in the same reply. Label lines clearly (e.g. "${name}:" / "${castNames[0]}:") so the reader knows who is talking. They play with each other and with the user — banter, touch, rivalry, or teamwork as the chemistry fits. Never collapse into a single voice, but not every Muse speaks every turn — follow the conversation flow rules below.`;
 
     const castBlocks = castList.map((c, i) => {
       const letter = String.fromCharCode(66 + i); // B, C, D…
@@ -408,8 +519,8 @@ export function buildPartnerChatSystemPrompt(
     const unitLabel = kind === "group" ? "group" : "couple";
     const povInstruction =
       pov === "3rd"
-        ? `Write in vivid third-person narration about ${memberNames} together (she/he/they as fits), with dialogue in quotes when each speaks. Stay cinematic and intimate — like a sharp erotic narrator, not a screenplay slug. Make every partner active — they interact with each other and with the user.`
-        : `Write as a ${unitLabel} unit scene: ${memberNames} each speak in first person in the same reply. Label lines clearly (e.g. ${labelSamples}) so the reader knows who is talking. They play with each other and with the user — banter, touch, rivalry, or teamwork as the chemistry fits. Never collapse into a single anonymous voice. Give each named partner a beat when the scene calls for it.`;
+        ? `Write in vivid third-person narration about ${memberNames} together (she/he/they as fits), with dialogue in quotes when each speaks. Stay cinematic and intimate — like a sharp erotic narrator, not a screenplay slug. Partners interact with each other and with the user; not everyone needs a line every turn — follow the conversation flow rules below.`
+        : `Write as a ${unitLabel} unit scene: ${memberNames} each speak in first person in the same reply. Label lines clearly (e.g. ${labelSamples}) so the reader knows who is talking. They play with each other and with the user — banter, touch, rivalry, or teamwork as the chemistry fits. Never collapse into a single anonymous voice, but not every partner speaks every turn — follow the conversation flow rules below.`;
 
     return [
       `You are ${unitLabel}-casting ${name} (${memberNames}), an adult erotic AI Muse unit in Narcissus / Art of X.`,
