@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   FormEvent,
+  Fragment,
   Suspense,
   useEffect,
   useMemo,
@@ -39,6 +40,16 @@ import {
   type ChatMessage,
   type PartnerRecord,
 } from "@/lib/artOfX";
+import {
+  computeChatClock,
+  dayLabel,
+  loadSessionPrefs,
+  localDayKey,
+  messagesInSession,
+  needsNewDayChoice,
+  saveSessionPrefs,
+  type ChatSessionPref,
+} from "@/lib/chatClock";
 import {
   accentFromVoiceId,
   DEFAULT_CHAT_VOICE_PREFS,
@@ -379,12 +390,6 @@ function ChatPageInner() {
   }, [chats, ready]);
 
   useEffect(() => {
-    // Scroll only the transcript — scrollIntoView can drag the whole phone page.
-    const el = bottomRef.current?.parentElement;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [chats, activeId, sending]);
-
-  useEffect(() => {
     if (!ribbonFlash) return;
     const t = setTimeout(() => setRibbonFlash(null), 4200);
     return () => clearTimeout(t);
@@ -436,6 +441,34 @@ function ChatPageInner() {
     [partners],
   );
   const companionFull = Boolean(partner) && presenceStyle === "cartoon";
+
+  /**
+   * Phone keyboard handling. iOS Safari ignores interactive-widget and slides
+   * the keyboard OVER the page, hiding anything pinned to the bottom. Track the
+   * visual viewport so the chat always fits the visible area, and flag when the
+   * keyboard is up so the sheet can grow to a full-height chat.
+   */
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const apply = () => {
+      root.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
+      root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+      const inset = window.innerHeight - vv.height - vv.offsetTop;
+      setKeyboardUp(window.innerWidth <= 640 && window.innerHeight - vv.height > 140 && inset >= 0);
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      root.style.removeProperty("--vv-h");
+      root.style.removeProperty("--vv-top");
+    };
+  }, []);
   const threadKey =
     activeId != null
       ? museCastThreadKey(
@@ -447,6 +480,110 @@ function ChatPageInner() {
     () => (threadKey ? chats[threadKey] || [] : []),
     [threadKey, chats],
   );
+
+  /**
+   * Conversation sessions (per Muse thread, stored on this device).
+   * "Start new" moves the boundary to now: older messages stay visible above a
+   * divider but are no longer sent to the Muse. Memories still carry over.
+   */
+  const [sessionPrefs, setSessionPrefs] = useState<
+    Record<string, ChatSessionPref>
+  >({});
+  useEffect(() => {
+    setSessionPrefs(loadSessionPrefs());
+  }, []);
+  const sessionPref = threadKey ? sessionPrefs[threadKey] : undefined;
+  const sessionMessages = useMemo(
+    () => messagesInSession(messages, sessionPref),
+    [messages, sessionPref],
+  );
+  // Re-evaluated whenever the thread changes or the tab regains focus (midnight rollover).
+  const [dayTick, setDayTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setDayTick((n) => n + 1);
+    document.addEventListener("visibilitychange", bump);
+    window.addEventListener("focus", bump);
+    return () => {
+      document.removeEventListener("visibilitychange", bump);
+      window.removeEventListener("focus", bump);
+    };
+  }, []);
+  const newDayChoice = useMemo(
+    () =>
+      ready && !sending && needsNewDayChoice(sessionMessages, sessionPref),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ready, sending, sessionMessages, sessionPref, dayTick],
+  );
+
+  /**
+   * Scrolling: a new Muse reply is lined up at the TOP of the transcript so you
+   * read it from its first line, and it does not chase the bottom while it
+   * streams. Everything else (opening a thread, new-day card) goes to the end.
+   */
+  const anchoredReplyRef = useRef<string | null>(null);
+  const [replySpacer, setReplySpacer] = useState(0);
+  const pendingAnchorRef = useRef<string | null>(null);
+  const [anchorTick, setAnchorTick] = useState(0);
+  // Runs after the spacer is in the DOM, so the reply can actually reach the top.
+  useEffect(() => {
+    const id = pendingAnchorRef.current;
+    const el = bottomRef.current?.parentElement;
+    if (!id || !el) return;
+    const bubble = el.querySelector<HTMLElement>(
+      `[data-msg-id="${CSS.escape(id)}"]`,
+    );
+    if (!bubble) return;
+    pendingAnchorRef.current = null;
+    const top =
+      bubble.getBoundingClientRect().top -
+      el.getBoundingClientRect().top +
+      el.scrollTop -
+      12;
+    el.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }, [replySpacer, anchorTick]);
+  useEffect(() => {
+    anchoredReplyRef.current = null;
+    setReplySpacer(0);
+  }, [threadKey]);
+  useEffect(() => {
+    const el = bottomRef.current?.parentElement;
+    if (!el) return;
+    const last = messages[messages.length - 1];
+    if (last && last.who === "Partner" && last.id === anchoredReplyRef.current) {
+      return; // already positioned — leave the reader where they are
+    }
+    if (last && last.who === "Partner" && sending) {
+      anchoredReplyRef.current = last.id;
+      // Room below so the reply can sit at the top even while it is still short.
+      pendingAnchorRef.current = last.id;
+      setReplySpacer(Math.max(0, el.clientHeight - 32));
+      setAnchorTick((n) => n + 1);
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chats, activeId, sending, newDayChoice, sessionPref]);
+
+  function updateSessionPref(patch: ChatSessionPref | null) {
+    if (!threadKey) return;
+    setSessionPrefs((cur) => {
+      const next = { ...cur };
+      if (patch === null) delete next[threadKey];
+      else next[threadKey] = { ...cur[threadKey], ...patch };
+      saveSessionPrefs(next);
+      return next;
+    });
+  }
+  function continueConversation() {
+    updateSessionPref({ continuedDay: localDayKey(new Date()) });
+  }
+  function startNewConversation() {
+    updateSessionPref({
+      startedAt: new Date().toISOString(),
+      continuedDay: undefined,
+    });
+    setReactionReply(null);
+  }
 
   useEffect(() => {
     setEditingMessageId(null);
@@ -1079,7 +1216,13 @@ function ChatPageInner() {
       at: new Date().toISOString(),
     };
 
-    const prior = chats[key] || [];
+    const priorAll = chats[key] || [];
+    const prior = messagesInSession(priorAll, sessionPrefs[key]);
+    const clock = computeChatClock(priorAll, prior);
+    // Sending today counts as choosing to continue.
+    if (clock.mode === "new_day_continue") {
+      updateSessionPref({ continuedDay: localDayKey(new Date()) });
+    }
     setChats((prev) => ({
       ...prev,
       [key]: [...(prev[key] || []), you, placeholder],
@@ -1106,6 +1249,7 @@ function ChatPageInner() {
           })),
           pov,
           location: loc,
+          clock,
           stream: true,
         }),
       });
@@ -1223,7 +1367,7 @@ function ChatPageInner() {
     <div
       className={
         companionFull
-          ? "muse-chat-page muse-chat-page--companion-full relative flex min-h-[100dvh] flex-col"
+          ? `muse-chat-page muse-chat-page--companion-full relative flex min-h-[100dvh] flex-col${keyboardUp ? " muse-chat-page--kb" : ""}`
           : "mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-7 sm:px-8 sm:py-10"
       }
     >
@@ -1673,16 +1817,37 @@ function ChatPageInner() {
                       : "Say something filthy. Her portrait stays with you."}
                   </p>
                 )}
-                {messages.map((m) => {
+                {messages.map((m, idx) => {
                   const isEditingYou =
                     m.who === "You" && editingMessageId === m.id;
                   const showNarrate =
                     Boolean(m.text?.trim()) &&
                     !(sending && m.who === "Partner" && !m.text) &&
                     (m.who === "Partner" || voicePrefs.narrateUser);
+                  const prev = idx > 0 ? messages[idx - 1] : undefined;
+                  const showDay =
+                    !prev || localDayKey(prev.at) !== localDayKey(m.at);
+                  const startsNewSession =
+                    Boolean(sessionPref?.startedAt) &&
+                    m.at >= sessionPref!.startedAt! &&
+                    (!prev || prev.at < sessionPref!.startedAt!);
                   return (
+                    <Fragment key={m.id}>
+                      {showDay && (
+                        <div className="muse-chat-day" role="separator">
+                          <span>{dayLabel(m.at)}</span>
+                        </div>
+                      )}
+                      {startsNewSession && (
+                        <div
+                          className="muse-chat-day muse-chat-day--new"
+                          role="separator"
+                        >
+                          <span>New conversation</span>
+                        </div>
+                      )}
                     <div
-                      key={m.id}
+                      data-msg-id={m.id}
                       className={`muse-chat-bubble max-w-[88%] rounded-sm px-3.5 py-2.5 text-[0.9375rem] leading-[1.6] sm:max-w-[90%] sm:px-4 sm:py-3 sm:text-base sm:leading-[1.65] ${
                         m.who === "You"
                           ? "ml-auto bg-[var(--accent)]/20 text-[#f7f1e8]"
@@ -1761,8 +1926,59 @@ function ChatPageInner() {
                         </p>
                       )}
                     </div>
+                    </Fragment>
                   );
                 })}
+                {newDayChoice && (
+                  <div
+                    className="muse-chat-newday"
+                    role="group"
+                    aria-label="It's a new day"
+                    data-testid="muse-chat-newday"
+                  >
+                    <p className="muse-chat-newday-title">
+                      New day ·{" "}
+                      {new Date().toLocaleDateString(undefined, {
+                        weekday: "long",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </p>
+                    <p className="muse-chat-newday-copy">
+                      {partner ? displayName(partner) : "She"} knows it&apos;s
+                      a new day. Pick up where you left off, or start fresh
+                      (memories stay).
+                    </p>
+                    <div className="muse-chat-newday-actions">
+                      <button
+                        type="button"
+                        onClick={continueConversation}
+                        data-testid="muse-chat-continue"
+                      >
+                        Continue
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startNewConversation}
+                        className="is-primary"
+                        data-testid="muse-chat-start-new"
+                      >
+                        Start new
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {messages.length > 0 && sessionMessages.length === 0 && (
+                  <div
+                    className="muse-chat-day muse-chat-day--new"
+                    role="separator"
+                  >
+                    <span>New conversation · say hi</span>
+                  </div>
+                )}
+                {replySpacer > 0 && (
+                  <div aria-hidden style={{ height: replySpacer, flexShrink: 0 }} />
+                )}
                 <div ref={bottomRef} />
               </div>
 
@@ -2408,6 +2624,10 @@ function ChatPageInner() {
                   disabled={sending || !partner}
                   aria-label="Message"
                   enterKeyHint="send"
+                  onFocus={() => {
+                    // iOS scrolls the page to "reveal" the field; keep the stage pinned.
+                    window.setTimeout(() => window.scrollTo(0, 0), 50);
+                  }}
                   autoComplete="off"
                   autoCapitalize="sentences"
                   data-testid="muse-chat-composer-input"

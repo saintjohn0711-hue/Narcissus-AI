@@ -5,6 +5,11 @@ import {
   type SceneLocation,
 } from "@/lib/artOfX";
 import {
+  chatClockPromptBlock,
+  parseChatClock,
+  type ChatClock,
+} from "@/lib/chatClock";
+import {
   buildPartnerChatSystemPrompt,
   extractXaiText,
   getXaiConfig,
@@ -33,6 +38,8 @@ type ChatBody = {
   /** Shared Stories/chat scene setting */
   location?: SceneLocation | null;
   stream?: boolean;
+  /** Browser clock + conversation mode, so the Muse knows the date/time. */
+  clock?: unknown;
 };
 
 function parseLocation(raw: unknown): SceneLocation {
@@ -84,6 +91,7 @@ function buildMessages(
   location: SceneLocation,
   thread: Array<{ who: "You" | "Partner"; text: string }>,
   aggressivePowerSanitize = false,
+  clock: ChatClock | null = null,
 ): XaiChatMessage[] {
   return [
     {
@@ -94,7 +102,7 @@ function buildMessages(
         castList,
         location,
         { aggressivePowerSanitize },
-      ),
+      ) + (clock ? `\n\n${chatClockPromptBlock(clock)}` : ""),
     },
     ...partnerThreadToXaiMessages(thread),
   ];
@@ -181,7 +189,16 @@ export async function POST(req: NextRequest) {
   const wantStream = body.stream !== false && !powerScene;
   const cfg = getXaiConfig()!;
 
-  const messages = buildMessages(partner, castList, pov, location, thread);
+  const clock = parseChatClock(body.clock);
+  const messages = buildMessages(
+    partner,
+    castList,
+    pov,
+    location,
+    thread,
+    false,
+    clock,
+  );
 
   try {
     if (wantStream) {
@@ -239,6 +256,7 @@ export async function POST(req: NextRequest) {
         location,
         thread,
         true,
+        clock,
       );
       const retry = await completeOnce(retryMessages);
       if (retry.ok && !looksLikeEmptyOrRefusal(retry.text)) {
