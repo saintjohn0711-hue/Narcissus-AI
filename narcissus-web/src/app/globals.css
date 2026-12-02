@@ -4528,3 +4528,105 @@ body {
     overscroll-behavior: contain;
   }
 }
+
+/* ==========================================================================
+   Phone: pin the chat stage to the *visible* viewport (tracks the keyboard)
+   and give the message box a guaranteed, uncovered home.
+   ========================================================================== */
+@media (max-width: 640px) {
+  .muse-chat-page--companion-full {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-h, 100dvh);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .muse-chat-stage--companion-full {
+    min-height: 0;
+    height: 100%;
+  }
+
+  /* Sheet always paints above the dock, FAB, slideshow chrome and flash banners */
+  .muse-chat-drawer {
+    z-index: 40;
+  }
+
+  .muse-chat-fab {
+    z-index: 30;
+  }
+
+  /* Keyboard up: the sheet becomes a full-height chat; chrome steps aside */
+  .muse-chat-page--kb .muse-chat-drawer,
+  .muse-chat-page--kb .muse-chat-stage--chat-open .muse-chat-drawer {
+    top: calc(3.25rem + env(safe-area-inset-top, 0px));
+    height: auto;
+    max-height: none;
+    border-radius: 0;
+    border-top-width: 1px;
+  }
+
+  .muse-chat-page--kb .muse-chat-toolbar,
+  .muse-chat-page--kb .muse-chat-drawer::before,
+  .muse-chat-page--kb .muse-chat-drawer-header::before,
+  .muse-chat-page--kb .muse-companion-dock,
+  .muse-chat-page--kb .muse-presence-slideshow-chrome,
+  .muse-chat-page--kb .muse-chat-fab {
+    display: none !important;
+  }
+
+  .muse-chat-page--kb .muse-chat-drawer-header {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .muse-chat-page--kb .muse-chat-drawer-composer {
+    padding-bottom: 0.6rem;
+  }
+}
+
+/* ==========================================================================
+   Muse list rows — real tap targets on phones (was ~11px text links)
+   ========================================================================== */
+@media (max-width: 640px) {
+  .muse-row-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+
+  .muse-row-actions > a,
+  .muse-row-actions > button:not([aria-label="Move up"]):not([aria-label="Move down"]) {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0 0.6rem;
+    border: 1px solid rgba(0, 229, 255, 0.22);
+    border-radius: 3px;
+    background: rgba(12, 18, 32, 0.7);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  /* Delete sits apart from Edit and reads as destructive */
+  .muse-row-actions > [data-testid="muse-row-delete"] {
+    flex: 0 0 2.75rem;
+    margin-left: 0.5rem;
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    font-size: 16px;
+  }
+
+  .muse-row-actions [aria-label="Move up"],
+  .muse-row-actions [aria-label="Move down"] {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    font-size: 16px;
+  }
+}

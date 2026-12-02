@@ -436,6 +436,34 @@ function ChatPageInner() {
     [partners],
   );
   const companionFull = Boolean(partner) && presenceStyle === "cartoon";
+
+  /**
+   * Phone keyboard handling. iOS Safari ignores interactive-widget and slides
+   * the keyboard OVER the page, hiding anything pinned to the bottom. Track the
+   * visual viewport so the chat always fits the visible area, and flag when the
+   * keyboard is up so the sheet can grow to a full-height chat.
+   */
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const apply = () => {
+      root.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
+      root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+      const inset = window.innerHeight - vv.height - vv.offsetTop;
+      setKeyboardUp(window.innerWidth <= 640 && window.innerHeight - vv.height > 140 && inset >= 0);
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      root.style.removeProperty("--vv-h");
+      root.style.removeProperty("--vv-top");
+    };
+  }, []);
   const threadKey =
     activeId != null
       ? museCastThreadKey(
@@ -1223,7 +1251,7 @@ function ChatPageInner() {
     <div
       className={
         companionFull
-          ? "muse-chat-page muse-chat-page--companion-full relative flex min-h-[100dvh] flex-col"
+          ? `muse-chat-page muse-chat-page--companion-full relative flex min-h-[100dvh] flex-col${keyboardUp ? " muse-chat-page--kb" : ""}`
           : "mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-7 sm:px-8 sm:py-10"
       }
     >
@@ -2408,6 +2436,10 @@ function ChatPageInner() {
                   disabled={sending || !partner}
                   aria-label="Message"
                   enterKeyHint="send"
+                  onFocus={() => {
+                    // iOS scrolls the page to "reveal" the field; keep the stage pinned.
+                    window.setTimeout(() => window.scrollTo(0, 0), 50);
+                  }}
                   autoComplete="off"
                   autoCapitalize="sentences"
                   data-testid="muse-chat-composer-input"
