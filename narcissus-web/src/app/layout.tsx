@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -42,6 +42,15 @@ export const metadata: Metadata = {
   },
   description:
     "Your Reflection, Your Rules — likeness edits, Muses, stories, and discovery",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#05070e",
+  // Keyboard shrinks the layout so the chat composer stays visible on phones.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({
