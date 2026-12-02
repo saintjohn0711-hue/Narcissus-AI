@@ -93,7 +93,7 @@ function buildMessages(
         pov,
         castList,
         location,
-        { aggressivePowerSanitize },
+        { aggressivePowerSanitize, thread },
       ),
     },
     ...partnerThreadToXaiMessages(thread),
