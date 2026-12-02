@@ -109,12 +109,27 @@ import {
   type SexRibbonId,
 } from "@/lib/sexRibbons";
 import type { ChatPov } from "@/lib/xai";
+import {
+  applyFound,
+  dreamProgress,
+  extractDreamFound,
+  rollDreamProfile,
+  type DreamItemKind,
+} from "@/lib/dreamMode";
+
+const DREAM_KIND_LABEL: Record<DreamItemKind, string> = {
+  trait: "Trait",
+  like: "Turn-on",
+  curious: "Curious",
+  soft: "Soft limit",
+  hard: "Hard limit",
+};
 
 /** Persist Companion drawer open/closed across visits (optional preference). */
 const COMPANION_CHAT_OPEN_KEY = "narcissus.artOfX.companionChatOpen";
 
 /** Phone/desktop option sheets — mutual exclusive so only one covers the message list. */
-type ChatOverlay = null | "cast" | "memories" | "ribbons" | "voice";
+type ChatOverlay = null | "cast" | "memories" | "ribbons" | "voice" | "dream";
 
 const VOICE_GENDERS: MuseVoiceGender[] = ["female", "male"];
 
@@ -177,6 +192,7 @@ function ChatPageInner() {
   const memoriesOpen = chatOverlay === "memories";
   const ribbonsOpen = chatOverlay === "ribbons";
   const voicePanelOpen = chatOverlay === "voice";
+  const dreamOpen = chatOverlay === "dream";
   const [text, setText] = useState("");
   const [ready, setReady] = useState(false);
   const [pov, setPov] = useState<ChatPov>("1st");
@@ -1160,6 +1176,55 @@ function ChatPageInner() {
     }
   }
 
+  async function rollDream(fresh: boolean) {
+    if (!partner) return;
+    const name = displayName(partner);
+    if (fresh) {
+      const ok =
+        typeof window !== "undefined" &&
+        window.confirm(
+          `Reset ${name}? She becomes a new person: new hidden profile, chat and memories cleared. Can\u2019t undo.`,
+        );
+      if (!ok) return;
+    }
+    const round = partner.dream?.round ?? 0;
+    const dream = rollDreamProfile({ looks: partner.looks, round });
+    await persistPartnerPatch((p) => ({
+      ...p,
+      dream,
+      ...(fresh ? { memories: [] } : {}),
+      updatedAt: new Date().toISOString(),
+    }));
+    if (fresh && threadKey && castPartners.length === 0) {
+      try {
+        skipPersist.current = true;
+        const next = await clearChatForPartner(chats, partner.id);
+        setChats(next);
+      } catch {
+        skipPersist.current = false;
+      }
+    }
+  }
+
+  async function setDreamEnabled(enabled: boolean) {
+    await persistPartnerPatch((p) =>
+      p.dream
+        ? { ...p, dream: { ...p.dream, enabled }, updatedAt: new Date().toISOString() }
+        : p,
+    );
+  }
+
+  async function recordDreamFound(ids: string[]) {
+    if (!ids.length) return;
+    await persistPartnerPatch((p) => {
+      if (!p.dream) return p;
+      const next = applyFound(p.dream, ids);
+      return next === p.dream
+        ? p
+        : { ...p, dream: next, updatedAt: new Date().toISOString() };
+    });
+  }
+
   async function resetChat() {
     if (!partner || resetting || !threadKey) return;
     const name = castLabel || displayName(partner);
@@ -1286,14 +1351,17 @@ function ChatPageInner() {
       const contentType = res.headers.get("content-type") || "";
       let finalReply = "";
       if (contentType.includes("text/event-stream")) {
+        let acc = "";
         finalReply = await readXaiSseStream(res, (delta) => {
+          acc += delta;
+          const shown = extractDreamFound(acc).text;
           setChats((prev) => {
             const list = [...(prev[key] || [])];
             const idx = list.findIndex((m) => m.id === replyId);
             if (idx < 0) return prev;
             list[idx] = {
               ...list[idx]!,
-              text: (list[idx]!.text || "") + delta,
+              text: shown,
             };
             return { ...prev, [key]: list };
           });
@@ -1304,16 +1372,19 @@ function ChatPageInner() {
         const replyText = data.text?.trim() || "";
         if (!replyText) throw new Error("empty_reply");
         finalReply = replyText;
+        const stripped = extractDreamFound(replyText).text;
         setChats((prev) => {
           const list = [...(prev[key] || [])];
           const idx = list.findIndex((m) => m.id === replyId);
           if (idx < 0) return prev;
-          list[idx] = { ...list[idx]!, text: replyText };
+          list[idx] = { ...list[idx]!, text: stripped };
           return { ...prev, [key]: list };
         });
       }
 
-      const trimmed = finalReply.trim();
+      const dreamParsed = extractDreamFound(finalReply);
+      if (dreamParsed.ids.length) void recordDreamFound(dreamParsed.ids);
+      const trimmed = dreamParsed.text.trim();
       if (!trimmed) {
         setError("Muse returned an empty reply — try again.");
         setChats((prev) => ({
@@ -1724,6 +1795,22 @@ function ChatPageInner() {
                         }
                       >
                         {tryNewActive ? "Try new · on" : "Try new"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleChatOverlay("dream")}
+                        className={`muse-chat-tool ${
+                          partner.dream?.enabled || dreamOpen
+                            ? "muse-chat-tool--on"
+                            : ""
+                        }`}
+                        title="Dream mode — a hidden profile you discover through chat"
+                        aria-expanded={dreamOpen}
+                        data-testid="muse-dream-toggle"
+                      >
+                        {partner.dream?.enabled
+                          ? `Dream · ${dreamProgress(partner.dream).found}/${dreamProgress(partner.dream).total}`
+                          : "Dream"}
                       </button>
                       <button
                         type="button"
@@ -2450,6 +2537,94 @@ function ChatPageInner() {
                           </li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {partner && dreamOpen && (
+                <div
+                  className="muse-chat-overlay-sheet muse-dream-panel"
+                  data-testid="muse-dream-panel"
+                  role="dialog"
+                  aria-label="Dream mode"
+                >
+                  <div className="muse-chat-overlay-head mb-2">
+                    <p
+                      className="text-sm text-[var(--ink)]"
+                      style={{ fontFamily: "var(--font-display), serif" }}
+                    >
+                      Dream mode
+                    </p>
+                    <button
+                      type="button"
+                      onClick={closeChatOverlay}
+                      className="muse-chat-tool"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {!partner.dream ? (
+                    <div className="muse-dream-body">
+                      <p className="muse-dream-copy">
+                        {displayName(partner)} gets a hidden profile: traits,
+                        turn-ons and limits, shaped by her looks and photos.
+                        You find out who she is by talking to her. You can
+                        reset her any time and meet someone new.
+                      </p>
+                      <button
+                        type="button"
+                        className="muse-dream-primary"
+                        onClick={() => void rollDream(false)}
+                        data-testid="muse-dream-roll"
+                      >
+                        Roll a Dream Muse
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="muse-dream-body">
+                      <p className="muse-dream-copy">
+                        Discovered {dreamProgress(partner.dream).found} of{" "}
+                        {dreamProgress(partner.dream).total}
+                        {partner.dream.round > 1
+                          ? ` · round ${partner.dream.round}`
+                          : ""}
+                        . {partner.dream.enabled ? "She is on" : "Paused"}.
+                      </p>
+                      <ul className="muse-dream-found" data-testid="muse-dream-found">
+                        {partner.dream.items
+                          .filter((i) => partner.dream!.revealed.includes(i.id))
+                          .map((i) => (
+                            <li key={i.id} className={`muse-dream-chip muse-dream-chip--${i.kind}`}>
+                              <span>{DREAM_KIND_LABEL[i.kind]}</span>
+                              {i.label}
+                            </li>
+                          ))}
+                        {dreamProgress(partner.dream).found === 0 && (
+                          <li className="muse-dream-empty">
+                            Nothing yet. Keep talking.
+                          </li>
+                        )}
+                      </ul>
+                      <div className="muse-dream-actions">
+                        <button
+                          type="button"
+                          className="muse-chat-tool"
+                          onClick={() =>
+                            void setDreamEnabled(!partner.dream!.enabled)
+                          }
+                        >
+                          {partner.dream.enabled ? "Pause" : "Resume"}
+                        </button>
+                        <button
+                          type="button"
+                          className="muse-chat-tool muse-chat-tool--danger"
+                          onClick={() => void rollDream(true)}
+                          data-testid="muse-dream-reset"
+                        >
+                          Reset &amp; reroll
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

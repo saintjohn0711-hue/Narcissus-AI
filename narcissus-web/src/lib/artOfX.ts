@@ -3,6 +3,7 @@
  * /cursor/stores/self/docs/arkofx-demo.html (adults only).
  */
 
+import { normalizeDream, type DreamState } from "@/lib/dreamMode";
 import {
   normalizeMemories,
   type MuseMemory,
@@ -649,6 +650,8 @@ export type PartnerRecord = {
    * When false, stay in the established vibe unless the user asks.
    */
   tryNewThings: boolean;
+  /** Dream mode: hidden rolled profile + what the user has discovered. */
+  dream: DreamState | null;
   /**
    * Sex ribbons earned with this Muse (chat tasks / claims).
    * Synced with partners localStorage + Neon.
@@ -1389,6 +1392,7 @@ export function emptyPartner(
     pairedWith: [],
     memories: [],
     tryNewThings: false,
+    dream: null,
     sexRibbons: [],
     voiceGender: defaultVoiceGender("woman"),
     voicePreset: "auto",
@@ -2304,6 +2308,7 @@ export function arkDemoRoster(): PartnerRecord[] {
     pairedWith: [],
     memories: [],
     tryNewThings: false,
+    dream: null,
     sexRibbons: [],
     voiceGender: defaultVoiceGender(s.gender),
     voicePreset: "auto",
@@ -2361,6 +2366,7 @@ export function loadPartners(): PartnerRecord[] {
           ),
           memories: normalizeMemories((p as PartnerRecord).memories),
           tryNewThings: Boolean((p as PartnerRecord).tryNewThings),
+          dream: normalizeDream((p as PartnerRecord).dream),
           sexRibbons: normalizeSexRibbons((p as PartnerRecord).sexRibbons),
           voiceGender: normalizeVoiceGender(
             (p as PartnerRecord).voiceGender,
