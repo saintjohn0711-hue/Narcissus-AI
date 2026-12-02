@@ -6,6 +6,7 @@
  * Keys: https://console.x.ai/ → API keys → set Vercel env `XAI_API_KEY`
  */
 
+import { dreamPromptBlock } from "@/lib/dreamMode";
 import {
   displayName,
   formatMemberNames,
@@ -269,6 +270,8 @@ function museIdentityBlock(
     memBlock,
     "",
     tryNewThingsPromptBlock(Boolean(partner.tryNewThings)),
+    "",
+    dreamPromptBlock(partner.dream),
   ]
     .filter((line) => line !== "")
     .join("\n");

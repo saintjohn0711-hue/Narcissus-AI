@@ -681,6 +681,7 @@ function seedToPartner(
     pairedWith: [],
     memories: [],
     tryNewThings: s.tryNewThings,
+    dream: null,
     sexRibbons: [],
     voiceGender: s.voiceGender,
     voicePreset: s.voicePreset,

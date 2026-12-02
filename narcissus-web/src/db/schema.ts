@@ -158,6 +158,8 @@ export const partners = pgTable("partners", {
     .default([]),
   /** When true, Muse may introduce new acts / tones / modes. */
   tryNewThings: boolean("try_new_things").notNull().default(false),
+  /** Dream mode hidden profile + discovered ids (null = off). */
+  dream: jsonb("dream").$type<Record<string, unknown> | null>(),
   /** Sex ribbons earned with this Muse (light chat game). */
   sexRibbons: jsonb("sex_ribbons")
     .$type<

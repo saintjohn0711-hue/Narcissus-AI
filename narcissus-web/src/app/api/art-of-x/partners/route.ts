@@ -1,3 +1,4 @@
+import { normalizeDream } from "@/lib/dreamMode";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ne, notInArray, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured, schema } from "@/db";
@@ -126,6 +127,7 @@ function rowToPartner(
     pairedWith: normalizePairedWith(row.pairedWith, row.id),
     memories: normalizeMemories(row.memories),
     tryNewThings: Boolean(row.tryNewThings),
+    dream: normalizeDream(row.dream),
     sexRibbons: normalizeSexRibbons(row.sexRibbons),
     voiceGender: normalizeVoiceGender(row.voiceGender, row.gender),
     voicePreset: normalizeVoicePreset(
@@ -344,6 +346,7 @@ export async function PUT(req: NextRequest) {
         pairedWith: normalizePairedWith(p.pairedWith, id),
         memories: normalizeMemories(p.memories),
         tryNewThings: Boolean(p.tryNewThings),
+        dream: normalizeDream(p.dream) as Record<string, unknown> | null,
         sexRibbons: normalizeSexRibbons(p.sexRibbons),
         voiceGender,
         voicePreset: normalizeVoicePreset(p.voicePreset, voiceGender),
@@ -383,6 +386,7 @@ export async function PUT(req: NextRequest) {
             pairedWith: row.pairedWith,
             memories: row.memories,
             tryNewThings: row.tryNewThings,
+            dream: row.dream,
             sexRibbons: row.sexRibbons,
             voiceGender: row.voiceGender,
             voicePreset: row.voicePreset,

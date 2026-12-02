@@ -4735,3 +4735,24 @@ body {
   .tabbar-link[aria-current="page"] { color: var(--glow); }
   body.has-tabbar { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
+
+/* Dream mode panel */
+.muse-dream-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 8px; }
+.muse-dream-copy { font-size: 0.85rem; line-height: 1.5; color: var(--soft); margin: 0; }
+.muse-dream-primary {
+  min-height: 44px; padding: 0 16px; border-radius: 2px; border: 0;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 0.9rem;
+}
+.muse-dream-found { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.muse-dream-chip {
+  display: inline-flex; flex-direction: column; gap: 1px; padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--glow) 28%, transparent);
+  background: color-mix(in srgb, var(--glow) 8%, transparent);
+  font-size: 0.85rem; color: var(--ink);
+}
+.muse-dream-chip > span { font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--glow); }
+.muse-dream-chip--soft > span, .muse-dream-chip--hard > span { color: #e0a3a3; }
+.muse-dream-empty { font-size: 0.85rem; color: var(--muted); }
+.muse-dream-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.muse-dream-actions .muse-chat-tool { min-height: 40px; }
+.muse-chat-tool--danger { color: #f0a0a0; border-color: rgba(240,160,160,0.4); }
