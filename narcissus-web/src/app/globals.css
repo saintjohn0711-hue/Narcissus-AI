@@ -4348,3 +4348,183 @@ body {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   Phone chat cleanup — bottom composer, compact header, one-row toolbar.
+   Composer now sits under the transcript like every messaging app.
+   ========================================================================== */
+.muse-chat-drawer-composer {
+  display: flex;
+  border-top: 1px solid rgba(0, 229, 255, 0.28);
+  background: linear-gradient(180deg, #0e1628 0%, #0a1020 100%);
+}
+
+.muse-chat-drawer-composer::after {
+  display: none;
+}
+
+.muse-chat-drawer-messages {
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.muse-chat-drawer-messages--empty {
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  /* Sheet: taller, anchored to the bottom edge, respects the home indicator */
+  .muse-chat-drawer,
+  .muse-chat-stage--chat-open .muse-chat-drawer {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: min(62dvh, 600px);
+    max-height: min(62dvh, 600px);
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: 0;
+  }
+
+  /* Header: one tight row for title + actions, one scroll row for tools */
+  .muse-chat-drawer-header {
+    max-height: none;
+    overflow: visible;
+    gap: 0.35rem;
+    padding: 0.55rem 0.75rem 0.5rem;
+  }
+
+  .muse-chat-drawer-header::before {
+    content: "";
+    align-self: center;
+    width: 2.25rem;
+    height: 3px;
+    margin-bottom: 0.1rem;
+    border-radius: 2px;
+    background: rgba(232, 251, 255, 0.22);
+  }
+
+  .muse-chat-drawer-header-top {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .muse-chat-drawer-header-title {
+    font-size: 1.15rem;
+    line-height: 1.2;
+  }
+
+  .muse-chat-drawer-header-top p {
+    font-size: 11px;
+  }
+
+  .muse-chat-drawer-menus,
+  .muse-chat-drawer-close {
+    min-height: 2.25rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 11px;
+  }
+
+  /* Merge both toolbar groups into a single swipeable row */
+  .muse-chat-toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0.35rem;
+    margin: 0 -0.75rem;
+    padding: 0 0.75rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  }
+
+  .muse-chat-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .muse-chat-toolbar-primary,
+  .muse-chat-toolbar-meta {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    overflow: visible;
+    margin-left: 0;
+    gap: 0.35rem;
+  }
+
+  .muse-chat-tool {
+    min-height: 2.25rem;
+    padding: 0.3rem 0.65rem;
+    white-space: nowrap;
+  }
+
+  /* Transcript + bubbles */
+  .muse-chat-drawer--open .muse-chat-drawer-messages,
+  .muse-chat-drawer .muse-chat-drawer-messages {
+    min-height: 0;
+    padding: 0.75rem 0.8rem 0.85rem;
+  }
+
+  .muse-chat-bubble {
+    word-break: break-word;
+  }
+
+  /* Composer: bottom bar, safe-area aware, 16px input (no iOS zoom) */
+  .muse-chat-drawer-composer {
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .muse-chat-composer-input,
+  .muse-chat-composer-send {
+    min-height: 2.9rem;
+    font-size: 16px;
+  }
+
+  .muse-chat-composer-input {
+    padding: 0.6rem 0.9rem !important;
+  }
+
+  .muse-chat-composer-send {
+    min-width: 4.25rem;
+    padding: 0.6rem 1rem !important;
+  }
+
+  /* Chat open: hide the stage dock until Menus is tapped (it duplicated the
+     Menus button and covered the portrait). */
+  .muse-chat-stage--chat-open
+    .muse-presence:not(.muse-presence--dock-open)
+    .muse-companion-dock {
+    display: none;
+  }
+
+  .muse-chat-stage--chat-open .muse-companion-dock,
+  .muse-presence--chat-open .muse-companion-dock {
+    bottom: calc(min(62dvh, 600px) + 0.4rem);
+  }
+
+  .muse-chat-fab {
+    bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 640px) {
+  /* Photo band now ends exactly where the chat sheet begins (dock is hidden
+     until Menus is tapped, so no extra clearance needed). */
+  .muse-chat-stage--chat-open .muse-presence-stage--muse-photo .muse-presence-viewport,
+  .muse-presence--chat-open .muse-presence-stage--muse-photo .muse-presence-viewport {
+    top: 3.25rem;
+    bottom: min(62dvh, 600px);
+  }
+
+  /* Menus open: panel fills the band above the sheet and scrolls inside it,
+     instead of growing upward under the site header. */
+  .muse-chat-stage--chat-open .muse-presence--dock-open .muse-companion-dock,
+  .muse-presence--chat-open.muse-presence--dock-open .muse-companion-dock {
+    top: 3.75rem;
+    bottom: calc(min(62dvh, 600px) + 0.4rem);
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
