@@ -4630,3 +4630,81 @@ body {
     font-size: 16px;
   }
 }
+
+/* ==========================================================================
+   Day dividers + "new day" choice in the chat transcript
+   ========================================================================== */
+.muse-chat-day {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.muse-chat-day::before,
+.muse-chat-day::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.25), transparent);
+}
+
+.muse-chat-day--new {
+  color: var(--glow);
+}
+
+.muse-chat-newday {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.85rem 0.9rem 0.9rem;
+  border: 1px solid rgba(0, 229, 255, 0.32);
+  border-radius: 3px;
+  background:
+    radial-gradient(ellipse 90% 80% at 0% 0%, rgba(0, 229, 255, 0.12), transparent 60%),
+    linear-gradient(180deg, #111a2e 0%, #0b1120 100%);
+}
+
+.muse-chat-newday-title {
+  color: var(--glow);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.muse-chat-newday-copy {
+  color: #d9cdbf;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.muse-chat-newday-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.muse-chat-newday-actions button {
+  flex: 1 1 0;
+  min-height: 2.75rem;
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 3px;
+  background: rgba(12, 18, 32, 0.8);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.muse-chat-newday-actions button.is-primary {
+  border-color: rgba(0, 229, 255, 0.6);
+  background: linear-gradient(180deg, rgba(0, 229, 255, 0.28), rgba(0, 163, 255, 0.1));
+  color: #e8fbff;
+}
